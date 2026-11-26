@@ -33,6 +33,8 @@
   .vl-native-sheet:popover-open::backdrop{
    background:rgba(0,0,0,.46)!important;
    backdrop-filter:none!important;
+   pointer-events:auto!important;
+   touch-action:none!important;
   }
   .vl-native-sheet-heading{
    box-sizing:border-box;position:sticky;top:0;z-index:5;
@@ -122,15 +124,34 @@
  window.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&active){e.preventDefault();e.stopPropagation();close();}
  },true);
- // Backdrop receives pointer events with the popover itself as target.
+ // Keep the top-layer backdrop mounted until the complete tap is consumed.
+ // Closing on pointerdown exposes the folder underneath to pointerup/click.
+ function outsideSheet(e,menu){
+  const rect=menu.getBoundingClientRect();
+  return !menu.contains(e.target) ||
+   (e.target===menu && (e.clientY<rect.top || e.clientY>rect.bottom ||
+    e.clientX<rect.left || e.clientX>rect.right));
+ }
+ let backdropPointer=null;
  window.addEventListener('pointerdown',e=>{
-  if(!active)return;
-  const rect=active.getBoundingClientRect();
-  if(e.target===active &&
-    (e.clientY<rect.top || e.clientY>rect.bottom ||
-     e.clientX<rect.left || e.clientX>rect.right)){
-   e.preventDefault();e.stopPropagation();close();
-  }
+  backdropPointer=null;
+  if(!active||!outsideSheet(e,active))return;
+  backdropPointer={id:e.pointerId,menu:active};
+  e.stopImmediatePropagation();
+ },true);
+ window.addEventListener('pointerup',e=>{
+  if(!backdropPointer||backdropPointer.id!==e.pointerId)return;
+  e.stopImmediatePropagation();
+ },true);
+ window.addEventListener('pointercancel',e=>{
+  if(backdropPointer?.id===e.pointerId)backdropPointer=null;
+ },true);
+ window.addEventListener('click',e=>{
+  const pending=backdropPointer;
+  backdropPointer=null;
+  if(!pending && (!active||!outsideSheet(e,active)))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(active && (!pending||pending.menu===active))close();
  },true);
  // Window capture delegates all real menu actions untouched.
  window.addEventListener('click',e=>{
