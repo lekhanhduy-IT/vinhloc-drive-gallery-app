@@ -15,8 +15,7 @@
   function localAdmin(){
     // Preserve the original primary Admin creation flow. Other verified
     // Drive Managers use the protected /api/owned-files member dialog.
-    return !scope() && document.body.dataset.vlAccountRole==='admin' &&
-      String(localStorage.getItem('vinhloc_authenticated_email')||'').toLowerCase()==='admin@tudonghoavinhloc.com';
+    return window.vlAccessSession?.internal()===true;
   }
   function authorizedToCreate(){
     const shared=scope();

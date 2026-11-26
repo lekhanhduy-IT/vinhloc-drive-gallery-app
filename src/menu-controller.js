@@ -23,13 +23,13 @@
   function itemMenu(id) {
     const menu = document.getElementById('menu-' + id);
     if (menu && !menu.classList.contains('hidden'))
-      invoke(itemHooks, { id, menu });
+      {invoke(itemHooks, { id, menu });window.vlAccessSession?.filterMenu(menu,false);}
   }
   function headerMenu() {
     markHeader();
     const menu = document.getElementById('headerDropdown');
     if (menu && !menu.classList.contains('hidden'))
-      invoke(headerHooks, { menu });
+      {invoke(headerHooks, { menu });window.vlAccessSession?.filterMenu(menu,true);}
   }
   function decorate(name, callback) {
     const previous = Object.getOwnPropertyDescriptor(window, name);
@@ -72,6 +72,7 @@
   window.addEventListener('click', event => {
     const trigger=event.target?.closest?.('#headerDropdownContainer > button[onclick*="toggleHeaderMenu"]');
     if(!trigger)return;
+    if(window.vlAccessSession&&!window.vlAccessSession.state()){event.preventDefault();event.stopImmediatePropagation();return;}
     const menu=trigger.parentElement?.querySelector('#headerDropdown');
     if(!menu)return;
     markHeader();
@@ -100,7 +101,7 @@
     },
     refreshVisible() {
       document.querySelectorAll('.item-action-menu[id^="menu-"]:not(.hidden)')
-        .forEach(menu => invoke(itemHooks, { id: menu.id.slice(5), menu }));
+        .forEach(menu => {invoke(itemHooks, { id: menu.id.slice(5), menu });window.vlAccessSession?.filterMenu(menu,false);});
       headerMenu();
     }
   };

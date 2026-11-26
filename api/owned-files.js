@@ -138,7 +138,7 @@ export default async function handler(req,res) {
   try{user=await verifiedAccount(req);}
   catch(_){return respond(res,401,'Cần xác thực Google trong QL Ảnh');}
   const email=user.email.toLowerCase();
-  const admin=!user.scopeRoot && user.role==='admin';
+  const admin=!user.scopeRoot && ['admin','member'].includes(user.role);
   const scopeRoot=user.scopeRoot||null;
   let body=req.body||{};
   if(typeof body==='string')try{body=JSON.parse(body);}catch(_){body={};}
@@ -202,6 +202,7 @@ export default async function handler(req,res) {
       const parentId=body.folderId;
       if(typeof parentId!=='string'||!idPattern.test(parentId))return respond(res,400,'ID thư mục cha không hợp lệ');
       await folder(parentId);
+      await requireScope(parentId,scopeRoot);
       const name=String(body.name||'').trim().slice(0,250);
       const mime=String(body.mimeType||'application/octet-stream');
       const size=Number(body.size);
@@ -252,6 +253,7 @@ export default async function handler(req,res) {
          !uploadKeyPattern.test(uploadKey))
         return respond(res,400,'Mã đối chiếu upload không hợp lệ');
       await folder(parentId);
+      await requireScope(parentId,scopeRoot);
       const escaped=uploadKey.replace(/'/g,"\\'");
       const q=new URLSearchParams({
         q:"'"+parentId+"' in parents and trashed=false and appProperties has { key='"+uploadKeyField+"' and value='"+escaped+"' }",

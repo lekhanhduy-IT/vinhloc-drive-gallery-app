@@ -46,7 +46,7 @@ export default async function handler(req,res){
   const email=normalizeAccountEmail(identity.email);
   if(!email)return respond(res,401,'Danh tính Google không hợp lệ');
   const scoped=!!identity.scopeRoot;
-  const admin=!scoped && identity.role==='admin';
+  const admin=!scoped && ['admin','member'].includes(identity.role);
   let body=req.body||{};
   if(typeof body==='string')try{body=JSON.parse(body);}catch(_){body={};}
   const action=req.method==='GET'?String(req.query.action||'me'):String(body.action||'heartbeat');
@@ -59,7 +59,7 @@ export default async function handler(req,res){
     }
     return respond(res,200,'OK',{email,role:scoped?'guest':identity.role,admin});
   }
-  if(!admin)return respond(res,403,'Chỉ Admin đã xác minh mới được quản lý tài khoản');
+  if(!admin)return respond(res,403,'Chỉ thành viên nội bộ đã xác minh mới được quản lý tài khoản');
   if(action==='list'){
     if(req.method!=='GET')return respond(res,405,'Sử dụng GET');
     try{

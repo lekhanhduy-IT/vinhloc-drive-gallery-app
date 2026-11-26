@@ -8,6 +8,7 @@
   let savedScroll=0,adminMenu=null,page=null;
   const authEmail=()=>String(localStorage.getItem('vinhloc_authenticated_email')||'').trim().toLowerCase();
   const share=()=>!!window.vlShareScope;
+  const privileged=()=>role==='admin'||role==='member';
   const el=id=>document.getElementById(id);
   const create=(tag,klass,text)=>{
     const node=document.createElement(tag);
@@ -40,7 +41,7 @@
     verifiedEmail=email;
     known=role!=='guest'||scope;
     document.body.dataset.vlAccountRole=role;
-    document.body.dataset.vlVerifiedAdmin=role==='admin'?'true':'false';
+    document.body.dataset.vlVerifiedAdmin=privileged()?'true':'false';
     window.vlAccountRole=role; // display only; backend never trusts this property
     const menu=el('menu-quanly');
     if(menu){
@@ -49,11 +50,11 @@
       menu.hidden=false;
       menu.dataset.vlVerifiedRole=role;
     }
-    if(viewing&&role!=='admin')close();
+    if(viewing&&!privileged())close();
     window.dispatchEvent(new CustomEvent('vl:account-role',{detail:{role,email}}));
   }
   function accessNotice(){
-    const text='Chỉ tài khoản Admin đã được xác minh mới có quyền Quản lý.';
+    const text='Chỉ tài khoản nội bộ đã được xác minh mới có quyền Quản lý.';
     if(typeof window.showToast==='function'){
       window.showToast(text,true);
       return;
@@ -88,9 +89,9 @@
     const activate=async()=>{
       // Never trust the visible tab or a browser-side role flag:
       // verification remains with the authenticated server endpoint.
-      if(role!=='admin'){
+      if(!privileged()){
         const ok=await check(true);
-        if(!ok||role!=='admin'){accessNotice();return;}
+        if(!ok||!privileged()){accessNotice();return;}
       }
       open();
     };
@@ -145,7 +146,7 @@
     el('vlAdminRefresh')?.addEventListener('click',()=>void loadList());
   }
   function open(){
-    if(role!=='admin')return;
+    if(!privileged())return;
     installPage();
     if(!page)return;
     if(!viewing){
@@ -224,7 +225,7 @@
     }
   }
   async function loadList(){
-    if(!viewing||role!=='admin'||loadingList)return;
+    if(!viewing||!privileged()||loadingList)return;
     loadingList=true;
     const btn=el('vlAdminRefresh');
     if(btn)btn.disabled=true;
@@ -235,7 +236,7 @@
     finally{loadingList=false;if(btn)btn.disabled=false;}
   }
   async function addAccount(){
-    if(role!=='admin')return;
+    if(!privileged())return;
     const input=el('vlAdminEmail'),button=el('vlAdminAdd');
     const email=String(input?.value||'').trim().toLowerCase();
     if(!input?.reportValidity())return;
@@ -251,7 +252,7 @@
     finally{button.disabled=false;}
   }
   async function removeAccount(account,button){
-    if(role!=='admin')return;
+    if(!privileged())return;
     if(!window.confirm('Xóa quyền truy cập Shared Drive của '+account.email+'? Tài khoản này sẽ chỉ còn truy cập qua liên kết chia sẻ hợp lệ.'))return;
     button.disabled=true;
     message('Đang thu hồi quyền…');
@@ -277,7 +278,7 @@
   async function check(force=false){
     if(checking)return checking;
     if(share()){
-      setRole(null);
+      if(window.vlAccessSession?.external())setRole(window.vlAccessSession.state());
       return false;
     }
     // A valid signed HttpOnly session can outlive a localStorage login hint.
@@ -307,7 +308,7 @@
     }
   }
   function restoreDelegatedAdminUI(){
-    if(role!=='admin'||verifiedEmail==='admin@tudonghoavinhloc.com')return;
+    if(!window.vlAccessSession?.internal())return;
     // Existing obfuscated patch checks the original admin mailbox; keep
     // its visual marker in sync with the server-verified Manager role.
     if(document.body.getAttribute('data-is-admin')!=='true')
@@ -323,12 +324,14 @@
     // Restore legacy item-menu entries after its mailbox-specific visibility
     // patch runs; this only applies to newly delegated verified Managers.
     window.vlMenuController?.onItem?.(({menu})=>{
-      if(role!=='admin'||verifiedEmail==='admin@tudonghoavinhloc.com')return;
+      if(!window.vlAccessSession?.internal())return;
       for(const item of Array.from(menu.children)){
         if(item.style.getPropertyValue('display')==='none')
           item.style.removeProperty('display');
       }
     });
+    window.addEventListener('vl:verified-access',event=>{if(event.detail)setRole(event.detail);});
+    if(window.vlAccessSession?.state())setRole(window.vlAccessSession.state());
     window.addEventListener('vl:media-authorized',()=>void check(true));
     window.addEventListener('focus',()=>{void check(true);void heartbeat();});
     document.addEventListener('visibilitychange',()=>{

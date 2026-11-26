@@ -128,7 +128,7 @@ export default async function handler(req,res){
   let identity;
   try{identity=await verifiedAccount(req);}
   catch(_){return respond(res,401,'Cần đăng nhập Google để quét thumbnail');}
-  if(identity.scopeRoot||identity.role!=='admin')
+  if(identity.scopeRoot||!['admin','member'].includes(identity.role))
     return respond(res,403,'Chỉ Admin được quét và lưu thumbnail hàng loạt');
   let body=req.body||{};
   if(typeof body==='string')try{body=JSON.parse(body);}catch(_){body={};}

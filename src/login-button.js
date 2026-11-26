@@ -96,6 +96,7 @@
         ...(typeof callback==='function'?{
           callback:function(response){
             if(response?.credential)window.vlAuthWait?.begin();
+            if(response?.credential&&!isShare&&window.vlAccessSession)return window.vlAccessSession.login(response,callback,this);
             return callback.call(this,response);
           }
         }:{}),

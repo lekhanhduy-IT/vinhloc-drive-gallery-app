@@ -244,6 +244,15 @@ export default async function handler(req, res) {
       return res.status(200).json({success:true, message:'Đã đăng xuất khỏi phiên media'});
     }
     try {
+      if(body.action==='internalSession'){
+        const identity=await requireAccount(req);
+        if(identity.role==='guest')return error(res,403,'Chỉ thành viên nội bộ');
+        delete identity.scopeRoot;
+        const session=sealSession(identity);
+        if(!session)return error(res,503,'Chưa cấu hình phiên đăng nhập nội bộ');
+        res.setHeader('Set-Cookie',[COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/api/media; Max-Age=0',COOKIE+'='+session+'; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age='+INTERNAL_TTL_SECONDS,SHARE_COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0']);
+        return res.status(200).json({success:true,email:identity.email,scopeRoot:null,isMember:true,role:identity.role});
+      }
       let identity;
       try{identity=await verifyGoogleIdToken(body.credential);}
       catch(error){error.authFailure=true;throw error;}
@@ -265,6 +274,7 @@ export default async function handler(req, res) {
       const currentRole=await verifiedRole(identity.email,driveToken,{fresh:true});
       identity.role=currentRole;
       identity.member=currentRole!=='guest';
+      if(identity.member)delete identity.scopeRoot;
       if(!grant && currentRole==='guest')
         return error(res,403,'Tài khoản chưa được cấp quyền Shared Drive. Vui lòng dùng liên kết chia sẻ hợp lệ.');
       const signed=sealSession(identity);
@@ -275,7 +285,7 @@ export default async function handler(req, res) {
       res.setHeader('Set-Cookie',[
         COOKIE+'=; HttpOnly; Secure; SameSite=Strict; Path=/api/media; Max-Age=0',
         COOKIE+'='+session+'; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age='+life,
-        SHARE_COOKIE+'='+(grant?body.shareGrant:'')+'; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age='+(grant?life:0)
+        SHARE_COOKIE+'='+(identity.scopeRoot?body.shareGrant:'')+'; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age='+(identity.scopeRoot?life:0)
       ]);
       authorized.set(identity.sub+':'+identity.email,Date.now()+90000);
       return res.status(200).json({success:true, email:identity.email,expiresAt:identity.exp,scopeRoot:identity.scopeRoot||null,isMember:identity.member===true,role:identity.role});

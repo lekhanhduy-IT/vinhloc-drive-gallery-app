@@ -187,6 +187,11 @@
     void menu?.refresh?.();
     window.dispatchEvent(new CustomEvent('vl:share-member-ready'));
   }
+  function enterInternal(data){
+    sessionStorage.setItem('vlInternalShareTarget',JSON.stringify({id:root,name}));
+    localStorage.setItem('vinhloc_authenticated_email',String(data.email).toLowerCase());
+    location.replace(location.pathname);
+  }
   function closeModal(){modal?.remove();modal=null;}
   function authScreen(message){
     if(modal)return;
@@ -244,10 +249,14 @@
               body:JSON.stringify({credential:output.credential,shareGrant:grant})
             });
             const data=await r.json();
-            if(!r.ok||!data.success||data.scopeRoot!==root)throw Error(data.message||'Từ chối quyền truy cập');
-            ready=true;member=data.isMember===true;
+            if(!r.ok||!data.success)throw Error(data.message||'Từ chối quyền truy cập');
+            if(data.isMember===true&&!data.scopeRoot){enterInternal(data);return;}
+            if(data.scopeRoot!==root||data.role!=='guest')throw Error('Phiên không đúng thư mục được chia sẻ');
+            ready=true;member=false;
+            window.vlAccessSession?.apply(data);
+            memberControls();
             window.vlAuthWait?.finish();
-            closeModal();memberControls();
+            closeModal();
             void window.vlMediaEnsureAuth?.();
             // Discard stale global caches from a previous account/device.
             try{if(typeof folderDataCache!=='undefined')delete folderDataCache[root];}catch(_){}
@@ -272,8 +281,14 @@
       const r=await nativeFetch('/api/media?status=1',{credentials:'same-origin',cache:'no-store'});
       if(r.ok){
         const x=await r.json();
-        if(x.success && x.scopeRoot===root){
-          ready=true;member=x.isMember===true;memberControls();
+        if(x.success&&x.isMember===true){
+          if(!x.scopeRoot){enterInternal(x);return;}
+          const p=await nativeFetch(authApi,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'internalSession'})});
+          const upgraded=await p.json();
+          if(p.ok&&upgraded.success&&!upgraded.scopeRoot){enterInternal(upgraded);return;}
+        }
+        if(x.success && x.scopeRoot===root&&x.role==='guest'){
+          ready=true;member=false;window.vlAccessSession?.apply(x);memberControls();
           void window.vlMediaEnsureAuth?.();
           if(typeof window.loadFolder==='function')
             void window.loadFolder(root,name,false,false);

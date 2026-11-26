@@ -5,7 +5,8 @@
   'use strict';
   const adminEmail='admin@tudonghoavinhloc.com';
   const email=()=>String(localStorage.getItem('vinhloc_authenticated_email')||'').toLowerCase();
-  const admin=()=>!window.vlShareScope && document.body.dataset.vlAccountRole==='admin';
+  const admin=()=>window.vlAccessSession?.internal()===true;
+  const guest=()=>window.vlAccessSession?.external()===true;
   const current=()=>{try{return Array.isArray(currentDriveItems)?currentDriveItems:window.currentDriveItems||[];}catch(_){return window.currentDriveItems||[];}};
   const idsCache=new Map();
   const pendingIds=new Set();
@@ -138,7 +139,7 @@
     showHeader();
   }
   async function refreshAuthorization(){
-    if(admin())return;
+    if(!guest())return;
     const epoch=sessionEpoch;
     const ok=await ensureSession(true);
     if(!ok){showHeader();return;}
@@ -189,7 +190,7 @@
     window.vlMenuController?.refreshVisible();
   }
   function renderHeaderBox(){
-    if(admin()){
+    if(!guest()){
       document.getElementById('vlOwnedControls')?.remove();
       return;
     }
@@ -272,7 +273,7 @@
     }
   }
   function refreshMenu(menu){
-    if(admin() || !menu?.id?.startsWith('menu-'))return;
+    if(!guest() || !menu?.id?.startsWith('menu-'))return;
     const id=menu.id.slice('menu-'.length);
     // An action slot is present from the very first paint. Permission checks
     // only change disabled state, never insert rows after the menu opens.
@@ -316,7 +317,7 @@
     const rename=actions.querySelector('[data-vl-owned="rename"]');
     const remove=actions.querySelector('[data-vl-owned="delete"]');
     if(rename){
-      rename.style.display=window.vlShareScope?.ready()?'flex':'none';
+      rename.style.display=allowed?'flex':'none';
       rename.disabled=!allowed;
       rename.style.opacity=allowed?'1':'0.45';
       rename.title=allowed?'':'Chưa xác minh quyền sở hữu';
@@ -371,7 +372,7 @@
   // file/folder. Ownership restrictions apply only when executing a protected
   // rename/delete operation (enforced again by /api/owned-files).
   function checkPage(){
-    if(admin())return;
+    if(!guest())return;
     const items=current();
     const folder=String(window.currentFolderId||'');
     const localEmail=email();
@@ -431,14 +432,17 @@
   });
   // Session lifecycle is independent of IndexedDB and Drive cache. As
   // soon as Google grants a fresh signed cookie, refill rights on this device.
-  window.addEventListener('vl:media-authorized',()=>{
+  window.addEventListener('vl:verified-access',event=>{
     resetAuthorization();
-    void refreshAuthorization();
+    const data=event.detail;
+    if(data?.role==='guest'&&data.scopeRoot){
+      verifiedEmail=data.email;verifiedScope=data.scopeRoot;sessionValid=true;sessionCheckedAt=Date.now();
+      lastIdentity=email();primeSignedList(signedListings.get(liveFolder()));
+      void checkIds(current());
+    }
   });
-  window.addEventListener('vl:share-member-ready',()=>{
-    resetAuthorization();
-    void refreshAuthorization();
-  });
+  window.addEventListener('vl:media-authorized',()=>{if(guest())void refreshAuthorization();});
+  window.addEventListener('vl:share-member-ready',()=>{if(guest())void refreshAuthorization();});
   window.addEventListener('focus',()=>{
     if(!document.hidden)void refreshAuthorization();
   });
@@ -455,7 +459,7 @@
     }
   });
   checkPage();
-  if(!admin())void refreshAuthorization();
+  if(guest())void refreshAuthorization();
   setInterval(checkPage,1100);
   const style=document.createElement('style');
   style.textContent='body[data-is-admin="false"] .item-action-menu [onclick*="handleDelete("],'+

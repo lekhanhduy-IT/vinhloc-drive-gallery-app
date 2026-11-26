@@ -87,7 +87,7 @@
     return data;
     } catch(error) {
       // Backend authorization outages must not force a second Google login.
-      if(error.status>=500)retryTransientAuthorization(credential);
+      if(error.status>=500&&!window.vlAccessSession)retryTransientAuthorization(credential);
       throw error;
     } finally {authorizing = false;}
   }
@@ -105,10 +105,9 @@
       return previous.call(this, {
         ...opts,
         callback(response) {
-          if (response?.credential)
-            void authorize(response.credential).catch(err =>
-              console.warn('[QL Ảnh] Chưa có phiên xem media:',err));
-          if (typeof callback === 'function') return callback(response);
+          if(response?.credential&&window.vlAccessSession&&!window.vlShareScope)
+            return window.vlAccessSession.login(response,callback,this);
+          if(typeof callback==='function')return callback(response);
         }
       });
     };
@@ -236,6 +235,7 @@
   // from the app's visible login. An explicit user click must clear that
   // stale session and display the official Google account picker.
   window.vlMediaSwitchAccount=async()=>{
+    if(window.vlAccessSession)return window.vlAccessSession.logout();
     try{
       await fetch(API,{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},
@@ -253,6 +253,7 @@
   // fresh cookie. Bypass stale negative status cached before that login.
   window.vlMediaEnsureAuth=()=>checkSession(true,true);
   function showPanel() {
+    if(window.vlAccessSession){if(lastSessionStatus===401&&!authorizing&&!window.vlShareScope)void window.vlAccessSession.recheck();return;}
     if (ready || !appSignedIn() || authorizing || mediaRetryTimer!==null ||
         (window.vlShareScope && !window.vlShareScope.ready?.()) ||
         Date.now()-lastShown<1200) return;
@@ -268,6 +269,7 @@
   async function checkSession(showWhenMissing = false, force = false) {
     // Opening a folder can emit dozens of image errors in one frame. They
     // must share ONE quiet status request, never dozens of consent prompts.
+    if(authorizing)return ready;
     if(sessionCheckTask)return sessionCheckTask;
     const elapsed=Date.now()-lastSessionCheckAt;
     if(!force && ready && elapsed<20000)return true;
@@ -305,6 +307,7 @@
           }
           return false;
         }
+        if(!scope&&window.vlAccessSession&&data.email&&String(data.email).toLowerCase()!==String(localStorage.getItem('vinhloc_authenticated_email')||'').toLowerCase())return false;
         if(!ready)proxyVersion++;
         ready=true;
         window.vlMediaProxyReady=true;
