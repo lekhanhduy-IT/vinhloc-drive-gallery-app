@@ -4,7 +4,7 @@
  const share=new URLSearchParams(location.search).get('shareType')==='folder'&&!!new URLSearchParams(location.search).get('shareId');
  const key='vinhloc_authenticated_email', body=document.body;
  const getEmail=()=>String(localStorage.getItem(key)||'').trim().toLowerCase();
- let state=null, loginTask=null, credential=null, checking=null, bootTarget=false;
+ let state=null, loginTask=null, credential=null, checking=null, bootTarget=false, loggingOut=false;
  const internal=()=>!!state&&['admin','member'].includes(state.role)&&!state.scopeRoot;
  const external=()=>!!state&&state.role==='guest'&&!!state.scopeRoot;
  body.dataset.vlAccess='pending';body.dataset.isAdmin='false';
@@ -58,7 +58,7 @@
     /(?:vinhlocForceLogout|shareSelectedItems|shareItem|downloadFile|downloadItem|downloadMedia)\s*\(/i.test(action)||
     (!header&&!!el.querySelector('.fa-download,.fa-share-nodes'))||
     (header&&!!el.querySelector('.fa-share-nodes')&&/chia sẻ|chia sẽ/i.test(el.textContent));
-   if(safe){el.dataset.vlExternalAction='1';if(el.style.getPropertyValue('display')==='none')el.style.removeProperty('display');}
+   if(safe){el.dataset.vlExternalAction='1';if(header)el.classList.add('vinhloc-safe-item');if(el.style.getPropertyValue('display')==='none')el.style.removeProperty('display');}
    else delete el.dataset.vlExternalAction;
   }
   if(header&&!Array.from(menu.children).some(x=>x.id==='vinhloc-logout-btn'||/vinhlocForceLogout/.test(x.getAttribute('onclick')||'')||x.dataset.vlLogout)){
@@ -66,6 +66,7 @@
   }
  }
  async function logout(){
+  if(loggingOut)return;loggingOut=true;
   state=null;body.dataset.vlAccess='pending';sync();
   try{await fetch('/api/media',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});}catch(_){}
   localStorage.removeItem(key);location.reload();
@@ -132,6 +133,12 @@
   })().finally(()=>{checking=null;});
   return checking;
  }
+ window.addEventListener('click',event=>{
+  if(!external())return;
+  const el=event.target?.closest?.('#headerDropdown > *');
+  if(!el||!(el.id==='vinhloc-logout-btn'||el.dataset.vlLogout||/vinhlocForceLogout/.test(el.getAttribute('onclick')||'')))return;
+  event.preventDefault();event.stopImmediatePropagation();void logout();
+ },true);
  retry.onclick=()=>void recheck();
  window.vlAccessSession={apply,internal,external,filterMenu,login,recheck,logout,state:()=>state};
  // Prevent a previous account's local hint from exposing the menu before

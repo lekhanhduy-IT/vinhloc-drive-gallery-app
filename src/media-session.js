@@ -253,7 +253,13 @@
   // fresh cookie. Bypass stale negative status cached before that login.
   window.vlMediaEnsureAuth=()=>checkSession(true,true);
   function showPanel() {
-    if(window.vlAccessSession){if(lastSessionStatus===401&&!authorizing&&!window.vlShareScope)void window.vlAccessSession.recheck();return;}
+    if(window.vlAccessSession){
+      if(lastSessionStatus===401&&!authorizing){
+        if(window.vlAccessSession.external())void window.vlAccessSession.logout();
+        else if(!window.vlShareScope)void window.vlAccessSession.recheck();
+      }
+      return;
+    }
     if (ready || !appSignedIn() || authorizing || mediaRetryTimer!==null ||
         (window.vlShareScope && !window.vlShareScope.ready?.()) ||
         Date.now()-lastShown<1200) return;

@@ -187,6 +187,15 @@
     void menu?.refresh?.();
     window.dispatchEvent(new CustomEvent('vl:share-member-ready'));
   }
+  function prepareExternal(data){
+    // Never display a previous account's cached workspace while the scoped
+    // folder is opening. Resolve role before exposing any gallery controls.
+    for(const id of ['folderList','fileList'])document.getElementById(id)?.replaceChildren();
+    try{if(typeof folderDataCache!=='undefined')delete folderDataCache[root];}catch(_){}
+    try{if(typeof subFolderCache!=='undefined')delete subFolderCache[root];}catch(_){}
+    ready=true;member=false;
+    window.vlAccessSession?.apply(data);memberControls();
+  }
   function enterInternal(data){
     sessionStorage.setItem('vlInternalShareTarget',JSON.stringify({id:root,name}));
     localStorage.setItem('vinhloc_authenticated_email',String(data.email).toLowerCase());
@@ -252,9 +261,7 @@
             if(!r.ok||!data.success)throw Error(data.message||'Từ chối quyền truy cập');
             if(data.isMember===true&&!data.scopeRoot){enterInternal(data);return;}
             if(data.scopeRoot!==root||data.role!=='guest')throw Error('Phiên không đúng thư mục được chia sẻ');
-            ready=true;member=false;
-            window.vlAccessSession?.apply(data);
-            memberControls();
+            prepareExternal(data);
             window.vlAuthWait?.finish();
             closeModal();
             void window.vlMediaEnsureAuth?.();
@@ -288,7 +295,7 @@
           if(p.ok&&upgraded.success&&!upgraded.scopeRoot){enterInternal(upgraded);return;}
         }
         if(x.success && x.scopeRoot===root&&x.role==='guest'){
-          ready=true;member=false;window.vlAccessSession?.apply(x);memberControls();
+          prepareExternal(x);
           void window.vlMediaEnsureAuth?.();
           if(typeof window.loadFolder==='function')
             void window.loadFolder(root,name,false,false);
